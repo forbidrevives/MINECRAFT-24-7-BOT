@@ -460,33 +460,37 @@ memoryWatchdog = setInterval(() => {
     });
 
     bot.on('end', () => {
-    clearInterval(memoryWatchdog);
-    clearTimeout(spawnWatchdog); // Ensure login timer stops
-    
-    if (bot) {
-        bot.removeAllListeners();
-        if (bot.pathfinder) bot.pathfinder.setGoal(null); 
-        bot = null; 
-    }
-    
-    if (global.gc) {
-        global.gc(); 
-    }
+        clearInterval(memoryWatchdog);
+        clearTimeout(spawnWatchdog); // Ensure login timer stops
+        
+        // --- 200 IQ FIX: Cycle to next proxy on ANY disconnect/ECONNRESET ---
+        currentProxyIndex = (currentProxyIndex + 1) % PROXY_ROSTER.length;
+        console.error(`[SYS] Connection dropped. Cycling to Proxy #${currentProxyIndex + 1}/${PROXY_ROSTER.length}...`);
+        
+        if (bot) {
+            bot.removeAllListeners();
+            if (bot.pathfinder) bot.pathfinder.setGoal(null); 
+            bot = null; 
+        }
+        
+        if (global.gc) {
+            global.gc(); 
+        }
 
-    // Use the global timer to prevent duplicate bots
-    clearTimeout(reconnectTimer);
-    
-    let reconnectDelay;
-    if (wasKicked) {
-        reconnectDelay = getGaussianRandom(150000, 30000); 
-        if (reconnectDelay > 240000) reconnectDelay = 230000; 
-        wasKicked = false; 
-    } else {
-        reconnectDelay = getGaussianRandom(30000, 5000); 
-    }
-    
-    reconnectTimer = setTimeout(initBot, reconnectDelay);
-});
+        clearTimeout(reconnectTimer);
+        
+        let reconnectDelay;
+        if (wasKicked) {
+            reconnectDelay = getGaussianRandom(150000, 30000); 
+            if (reconnectDelay > 240000) reconnectDelay = 230000; 
+            wasKicked = false; 
+        } else {
+            // Fast 5-second reconnect on proxy drops/ECONNRESET
+            reconnectDelay = 5000; 
+        }
+        
+        reconnectTimer = setTimeout(initBot, reconnectDelay);
+    });
     // -------------------------------------------------------------
     // Humanized Conversational Chat Engine
     // -------------------------------------------------------------
