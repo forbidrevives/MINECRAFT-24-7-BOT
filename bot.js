@@ -98,64 +98,7 @@ function getGaussianRandom(mean, standardDeviation) {
 
 const net = require('net');
 
-// -------------------------------------------------------------
-// Auto-Proxy Scraper Engine (300 IQ)
-// -------------------------------------------------------------
-// -------------------------------------------------------------
-// Auto-Proxy Scraper Engine (300 IQ)
-// -------------------------------------------------------------
-async function autoScrapeProxies() {
-    console.log('[SYS] 🌍 Booting Auto-Scraper: Fetching fresh SOCKS5 proxies from public API...');
-    try {
-        const res = await fetch('https://api.proxyscrape.com/v2/?request=displayproxies&protocol=socks5&timeout=10000&country=all&ssl=all&anonymity=all');
-        const textData = await res.text();
-        
-        const lines = textData.split('\r\n').filter(line => line.includes(':'));
-        
-        // --- REPLACE THE OLD PROXY_ROSTER MAPPING WITH THIS ---
-        // Shuffle array so we test a random mix every boot
-        PROXY_ROSTER = lines.map(line => {
-            const [host, port] = line.split(':');
-            return { host, port: parseInt(port, 10) };
-        }).sort(() => Math.random() - 0.5);
-        // ------------------------------------------------------
 
-        console.log(`[+] SUCCESS: Loaded ${PROXY_ROSTER.length} brand new SOCKS5 proxies into memory!`);
-        currentProxyIndex = 0; 
-        
-    } catch (err) {
-        console.error('[!] Scraper failed. Falling back to the hardcoded list.', err.message);
-    }
-}
-function testRawConnection() {
-    console.log(`[DIAGNOSTIC] Testing raw network connection to ${SERVER_IP}:${SERVER_PORT}...`);
-    
-    const socket = new net.Socket();
-    
-    // Set a 15-second timeout for the raw network request
-    socket.setTimeout(15000); 
-
-    socket.connect(SERVER_PORT, SERVER_IP, () => {
-        console.log('[DIAGNOSTIC] SUCCESS! TCP connected. The IP is NOT blocked.');
-        socket.destroy();
-    });
-
-    socket.on('error', (err) => {
-        console.error(`[DIAGNOSTIC] RAW NETWORK ERROR: ${err.code} - ${err.message}`);
-        
-        if (err.code === 'ETIMEDOUT') {
-            console.error('[!] VERDICT: Aternos firewall is silently dropping Render\'s packets (IP Block).');
-        } else if (err.code === 'ECONNREFUSED') {
-            console.error('[!] VERDICT: The Aternos server is currently turned off or booting up.');
-        }
-    });
-
-    socket.on('timeout', () => {
-        console.error('[DIAGNOSTIC] TIMEOUT ERROR: Server did not respond in 15 seconds.');
-        console.error('[!] VERDICT: Aternos firewall is ignoring Render\'s IP.');
-        socket.destroy();
-    });
-}
 
 // -------------------------------------------------------------
 // 3. Core Mineflayer Bot Instantiation
@@ -552,8 +495,8 @@ memoryWatchdog = setInterval(() => {
 // -------------------------------------------------------------
 async function startEngine() {
     testRawConnection();
-    await autoScrapeProxies(); // Pause the code and wait for the download to finish
-    initBot(); // Launch the bot with the massive fresh list
+    // No more scraper! Straight to the hardcoded VIP list.
+    initBot(); 
 }
 
 // Turn the key
