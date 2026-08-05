@@ -465,7 +465,7 @@ memoryWatchdog = setInterval(() => {
         
         // --- 200 IQ FIX: Cycle to next proxy on ANY disconnect/ECONNRESET ---
         currentProxyIndex = (currentProxyIndex + 1) % PROXY_ROSTER.length;
-        console.error(`[SYS] Connection dropped. Cycling to Proxy #${currentProxyIndex + 1}/${PROXY_ROSTER.length}...`);
+        console.error(`[SYS] Connection dropped. Fast-hopping to Proxy #${currentProxyIndex + 1}/${PROXY_ROSTER.length}...`);
         
         if (bot) {
             bot.removeAllListeners();
@@ -480,17 +480,20 @@ memoryWatchdog = setInterval(() => {
         clearTimeout(reconnectTimer);
         
         let reconnectDelay;
+        
+        // If Aternos kicked us (AFK, server restart), keep a long safe delay
         if (wasKicked) {
             reconnectDelay = getGaussianRandom(150000, 30000); 
             if (reconnectDelay > 240000) reconnectDelay = 230000; 
             wasKicked = false; 
         } else {
-            // Fast 5-second reconnect on proxy drops/ECONNRESET
-            reconnectDelay = 5000; 
+            // THE 200 IQ UPGRADE: 1-second instant hop for Proxy ECONNRESET drops!
+            reconnectDelay = 1000; 
         }
         
         reconnectTimer = setTimeout(initBot, reconnectDelay);
     });
+
     // -------------------------------------------------------------
     // Humanized Conversational Chat Engine
     // -------------------------------------------------------------
