@@ -494,9 +494,7 @@ memoryWatchdog = setInterval(() => {
 // Master Boot Sequence
 // -------------------------------------------------------------
 async function startEngine() {
-    testRawConnection();
-    // No more scraper! Straight to the hardcoded VIP list.
-    initBot(); 
+    initBot(); // Boot straight into the bot using your manual PROXY_ROSTER
 }
 
 // Turn the key
