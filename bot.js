@@ -43,7 +43,7 @@ const SERVER_PORT = parseInt(process.env.SERVER_PORT || '41899', 10);
 // -------------------------------------------------------------
 // The Proxy Roster (Auto-Rotating Proxy Tunnel System)
 // -------------------------------------------------------------
-const PROXY_ROSTER = [
+let PROXY_ROSTER = [
     { host: '199.102.104.70', port: 4145 },
     { host: '184.181.217.194', port: 4145 },
     { host: '184.181.178.33', port: 4145 },
@@ -97,6 +97,33 @@ function getGaussianRandom(mean, standardDeviation) {
 }
 
 const net = require('net');
+
+// -------------------------------------------------------------
+// Auto-Proxy Scraper Engine (300 IQ)
+// -------------------------------------------------------------
+async function autoScrapeProxies() {
+    console.log('[SYS] 🌍 Booting Auto-Scraper: Fetching fresh SOCKS5 proxies from public API...');
+    try {
+        // Ping a public proxy API that updates every 10 minutes
+        const res = await fetch('https://api.proxyscrape.com/v2/?request=displayproxies&protocol=socks5&timeout=10000&country=all&ssl=all&anonymity=all');
+        const textData = await res.text();
+        
+        // Split the raw text block into an array of lines and filter out empty ones
+        const lines = textData.split('\r\n').filter(line => line.includes(':'));
+        
+        // Overwrite the PROXY_ROSTER with the fresh IPs
+        PROXY_ROSTER = lines.map(line => {
+            const [host, port] = line.split(':');
+            return { host, port: parseInt(port, 10) };
+        });
+
+        console.log(`[+] SUCCESS: Loaded ${PROXY_ROSTER.length} brand new SOCKS5 proxies into memory!`);
+        currentProxyIndex = 0; // Reset index to the top of the new list
+        
+    } catch (err) {
+        console.error('[!] Scraper failed. Falling back to the hardcoded list.', err.message);
+    }
+}
 
 function testRawConnection() {
     console.log(`[DIAGNOSTIC] Testing raw network connection to ${SERVER_IP}:${SERVER_PORT}...`);
@@ -514,8 +541,14 @@ memoryWatchdog = setInterval(() => {
 
 
 
-// Run the network diagnostic FIRST
-testRawConnection();
+// -------------------------------------------------------------
+// Master Boot Sequence
+// -------------------------------------------------------------
+async function startEngine() {
+    testRawConnection();
+    await autoScrapeProxies(); // Pause the code and wait for the download to finish
+    initBot(); // Launch the bot with the massive fresh list
+}
 
-// Start the bot sequence
-initBot();
+// Turn the key
+startEngine();
