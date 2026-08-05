@@ -101,30 +101,32 @@ const net = require('net');
 // -------------------------------------------------------------
 // Auto-Proxy Scraper Engine (300 IQ)
 // -------------------------------------------------------------
+// -------------------------------------------------------------
+// Auto-Proxy Scraper Engine (300 IQ)
+// -------------------------------------------------------------
 async function autoScrapeProxies() {
     console.log('[SYS] 🌍 Booting Auto-Scraper: Fetching fresh SOCKS5 proxies from public API...');
     try {
-        // Ping a public proxy API that updates every 10 minutes
         const res = await fetch('https://api.proxyscrape.com/v2/?request=displayproxies&protocol=socks5&timeout=10000&country=all&ssl=all&anonymity=all');
         const textData = await res.text();
         
-        // Split the raw text block into an array of lines and filter out empty ones
         const lines = textData.split('\r\n').filter(line => line.includes(':'));
         
-        // Overwrite the PROXY_ROSTER with the fresh IPs
+        // --- REPLACE THE OLD PROXY_ROSTER MAPPING WITH THIS ---
+        // Shuffle array so we test a random mix every boot
         PROXY_ROSTER = lines.map(line => {
             const [host, port] = line.split(':');
             return { host, port: parseInt(port, 10) };
-        });
+        }).sort(() => Math.random() - 0.5);
+        // ------------------------------------------------------
 
         console.log(`[+] SUCCESS: Loaded ${PROXY_ROSTER.length} brand new SOCKS5 proxies into memory!`);
-        currentProxyIndex = 0; // Reset index to the top of the new list
+        currentProxyIndex = 0; 
         
     } catch (err) {
         console.error('[!] Scraper failed. Falling back to the hardcoded list.', err.message);
     }
 }
-
 function testRawConnection() {
     console.log(`[DIAGNOSTIC] Testing raw network connection to ${SERVER_IP}:${SERVER_PORT}...`);
     
@@ -184,37 +186,34 @@ function initBot() {
         viewDistance: 2,         
         hideErrors: false,       
         
-        // --- 200 IQ AUTO-HOPPING PROXY TUNNEL ---
         connect: (client) => {
-            console.error(`[SYS] Attempting connection through Proxy #${currentProxyIndex + 1}...`);
+            console.error(`[SYS] Fast-testing Proxy #${currentProxyIndex + 1}...`);
             
             SocksClient.createConnection({
                 proxy: { 
                     host: activeProxy.host, 
                     port: activeProxy.port, 
-                    type: 5 // SOCKS5 Protocol
+                    type: 5 
                 },
                 command: 'connect',
                 destination: { 
                     host: SERVER_IP, 
                     port: SERVER_PORT 
                 },
-                timeout: 8000 // 8-second strict timeout for dead proxies
+                timeout: 2500 // <--- CHANGED FROM 8000 TO 2500 (2.5s Turbo Cutoff)
             }, (err, info) => {
                 if (err) {
-                    console.error(`[!] Proxy #${currentProxyIndex + 1} FAILED (${err.message}). Hopping to next proxy...`);
+                    console.error(`[!] Proxy #${currentProxyIndex + 1} SLOW/DEAD (${err.message}). Hopping...`);
                     
-                    // Hop to the next proxy in the roster
                     currentProxyIndex = (currentProxyIndex + 1) % PROXY_ROSTER.length;
                     
-                    // Trigger instant reboot to try again with the new proxy
                     if (bot) {
-                        try { bot.quit('Proxy dead, retrying next'); } catch(e) {}
+                        try { bot.quit('Proxy timeout'); } catch(e) {}
                     }
                     return;
                 }
                 
-                console.error(`[+] Connected to Proxy #${currentProxyIndex + 1}! Shaking hands with Aternos...`);
+                console.error(`[+] GOLDEN PROXY FOUND (#${currentProxyIndex + 1})! Infiltrating Aternos...`);
                 client.setSocket(info.socket);
                 client.emit('connect');
             });
