@@ -107,16 +107,37 @@ function initBot() {
     console.error(`[BOT] Attempting connection to ${SERVER_IP}:${SERVER_PORT}...`);
 
     let memoryWatchdog; 
-    let wasKicked = false; 
+let wasKicked = false; 
 
+// THE FIX: The Immortal Reconnect Override
+function safeReconnect(reason, delay) {
+    console.error(`[SYS] Reboot Sequence Initiated: ${reason}`);
+    
+    clearInterval(memoryWatchdog);
+    clearTimeout(spawnWatchdog);
+    clearTimeout(reconnectTimer);
+
+    currentProxyIndex = (currentProxyIndex + 1) % PROXY_ROSTER.length;
+    
+    if (bot) {
+        bot.removeAllListeners();
+        if (bot.pathfinder) {
+            try { bot.pathfinder.setGoal(null); } catch(e) {}
+        }
+        try { bot.quit(); } catch(e) {}
+        bot = null;
+    }
+
+    console.error(`[SYS] Next attempt using Proxy #${currentProxyIndex + 1} in ${delay/1000} seconds...`);
+    reconnectTimer = setTimeout(initBot, delay);
+}
     // -------------------------------------------------------------
     // ATERNOS VOID WATCHDOG (LOGIN HANG DETECTOR)
     // -------------------------------------------------------------
     clearTimeout(spawnWatchdog);
     spawnWatchdog = setTimeout(() => {
-        console.error('[SYS] Aternos login hang detected (60s). Rebooting...');
-        if (bot) bot.quit('Login Timeout');
-    }, 60000); 
+    safeReconnect('Aternos login hang detected (60s)', 15000); 
+}, 60000);
 
     const activeProxy = PROXY_ROSTER[currentProxyIndex];
     console.error(`[SYS] Proxy #${currentProxyIndex + 1}/${PROXY_ROSTER.length} selected: ${activeProxy.host}:${activeProxy.port}`);
@@ -146,15 +167,10 @@ function initBot() {
                 timeout: 2500 // <--- CHANGED FROM 8000 TO 2500 (2.5s Turbo Cutoff)
             }, (err, info) => {
                 if (err) {
-                    console.error(`[!] Proxy #${currentProxyIndex + 1} SLOW/DEAD (${err.message}). Hopping...`);
-                    
-                    currentProxyIndex = (currentProxyIndex + 1) % PROXY_ROSTER.length;
-                    
-                    if (bot) {
-                        try { bot.quit('Proxy timeout'); } catch(e) {}
-                    }
-                    return;
-                }
+    // FIX: Force a reboot because the socket was never made!
+    safeReconnect(`Proxy/Server Dead (${err.message})`, 15000);
+    return;
+}
                 
                 console.error(`[+] GOLDEN PROXY FOUND (#${currentProxyIndex + 1})! Infiltrating Aternos...`);
                 client.setSocket(info.socket);
@@ -302,11 +318,8 @@ memoryWatchdog = setInterval(() => {
     const memoryMB = process.memoryUsage().rss / 1024 / 1024;
     
     if (memoryMB > 320) {
-        console.log(`[SYS] Memory hit ${memoryMB.toFixed(1)}MB. Ejecting before crash...`);
-        
-        clearInterval(memoryWatchdog);
-        if (bot) bot.quit('Tactical Reboot: Clearing RAM');
-    }
+    safeReconnect('Tactical Reboot: Clearing RAM', 5000);
+}
 }, 10000); // <--- Now checks every 10 seconds!
 
         // --- THE FIX: 15 Second Grace Period ---
@@ -402,38 +415,21 @@ memoryWatchdog = setInterval(() => {
     });
 
     bot.on('end', () => {
-        clearInterval(memoryWatchdog);
-        clearTimeout(spawnWatchdog); // Ensure login timer stops
-        
-        // --- 200 IQ FIX: Cycle to next proxy on ANY disconnect/ECONNRESET ---
-        currentProxyIndex = (currentProxyIndex + 1) % PROXY_ROSTER.length;
-        console.error(`[SYS] Connection dropped. Fast-hopping to Proxy #${currentProxyIndex + 1}/${PROXY_ROSTER.length}...`);
-        
-        if (bot) {
-            bot.removeAllListeners();
-            if (bot.pathfinder) bot.pathfinder.setGoal(null); 
-            bot = null; 
-        }
-        
-        if (global.gc) {
-            global.gc(); 
-        }
-
-        clearTimeout(reconnectTimer);
-        
         let reconnectDelay;
         
-        // If Aternos kicked us (AFK, server restart), keep a long safe delay
+        // 1. Keep your custom Gaussian delay for AFK kicks
         if (wasKicked) {
             reconnectDelay = getGaussianRandom(150000, 30000); 
             if (reconnectDelay > 240000) reconnectDelay = 230000; 
             wasKicked = false; 
         } else {
-            // THE 200 IQ UPGRADE: 1-second instant hop for Proxy ECONNRESET drops!
+            // 2. Keep your 200 IQ 1-second instant hop for ECONNRESET drops
             reconnectDelay = 1000; 
         }
         
-        reconnectTimer = setTimeout(initBot, reconnectDelay);
+        // 3. Send your custom delay into the master reboot function!
+        // (safeReconnect will handle the memory clears, bot destruction, and proxy rotation automatically)
+        safeReconnect(`Connection dropped. Fast-hopping...`, reconnectDelay);
     });
 
     // -------------------------------------------------------------
