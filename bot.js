@@ -66,13 +66,48 @@ app.listen(PORT, () => {
 // -------------------------------------------------------------
 // 2. Math Utility: Gaussian Random Generator (Bell-Curve Delay)
 // -------------------------------------------------------------
-// Generates human-like delays around a mean (avg) value
 function getGaussianRandom(mean, standardDeviation) {
     let u = 0, v = 0;
     while (u === 0) u = Math.random();
     while (v === 0) v = Math.random();
     let num = Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
-    return mean + num * standardDeviation;
+    
+    let result = mean + num * standardDeviation;
+    
+    // THE FIX: If the result is negative, force it to be at least 10ms
+    return Math.max(10, result); 
+}
+
+const net = require('net');
+
+function testRawConnection() {
+    console.log(`[DIAGNOSTIC] Testing raw network connection to ${SERVER_IP}:${SERVER_PORT}...`);
+    
+    const socket = new net.Socket();
+    
+    // Set a 15-second timeout for the raw network request
+    socket.setTimeout(15000); 
+
+    socket.connect(SERVER_PORT, SERVER_IP, () => {
+        console.log('[DIAGNOSTIC] SUCCESS! TCP connected. The IP is NOT blocked.');
+        socket.destroy();
+    });
+
+    socket.on('error', (err) => {
+        console.error(`[DIAGNOSTIC] RAW NETWORK ERROR: ${err.code} - ${err.message}`);
+        
+        if (err.code === 'ETIMEDOUT') {
+            console.error('[!] VERDICT: Aternos firewall is silently dropping Render\'s packets (IP Block).');
+        } else if (err.code === 'ECONNREFUSED') {
+            console.error('[!] VERDICT: The Aternos server is currently turned off or booting up.');
+        }
+    });
+
+    socket.on('timeout', () => {
+        console.error('[DIAGNOSTIC] TIMEOUT ERROR: Server did not respond in 15 seconds.');
+        console.error('[!] VERDICT: Aternos firewall is ignoring Render\'s IP.');
+        socket.destroy();
+    });
 }
 
 // -------------------------------------------------------------
@@ -100,7 +135,7 @@ function initBot() {
         username: BOT_ROSTER[currentBotIndex], 
         version: '1.21.1',
         viewDistance: 2,         
-        hideErrors: true         
+        hideErrors: false         
     });
 
     // Inject the pathfinding brain
@@ -126,7 +161,7 @@ function performRandomWander() {
     bot.pathfinder.setGoal(goal);
 }
 
-    // -------------------------------------------------------------
+// -------------------------------------------------------------
 // Simulated Inventory Fidgeting
 // -------------------------------------------------------------
 async function fidgetInventory() {
@@ -421,6 +456,9 @@ memoryWatchdog = setInterval(() => {
 }
 
 
+
+// Run the network diagnostic FIRST
+testRawConnection();
 
 // Start the bot sequence
 initBot();
