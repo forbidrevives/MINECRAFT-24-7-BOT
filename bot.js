@@ -1,6 +1,8 @@
 const express = require('express');
 const mineflayer = require('mineflayer');
 const { pathfinder, Movements, goals } = require('mineflayer-pathfinder');
+const { SocksClient } = require('socks');
+const { ProxyAgent } = require('proxy-agent');
 
 // -------------------------------------------------------------
 // SILENCE LOGS (BUT KEEP ERRORS ALIVE FOR DEBUGGING)
@@ -37,6 +39,22 @@ process.on('unhandledRejection', (err) => rescueZombie('Async Error', err));
 const SERVER_IP = process.env.SERVER_IP || 'mafia_empire2026.aternos.me';
 // ... rest of your code ...
 const SERVER_PORT = parseInt(process.env.SERVER_PORT || '41899', 10);
+
+// -------------------------------------------------------------
+// The Proxy Roster (Auto-Rotating Proxy Tunnel System)
+// -------------------------------------------------------------
+const PROXY_ROSTER = [
+    { host: '199.102.104.70', port: 4145 },
+    { host: '184.181.217.194', port: 4145 },
+    { host: '184.181.178.33', port: 4145 },
+    { host: '67.201.39.14', port: 4145 },
+    { host: '98.175.31.195', port: 4145 },
+    { host: '72.195.101.99', port: 4145 },
+    { host: '107.172.79.218', port: 1080 }
+];
+
+let currentProxyIndex = 0; // Starts at the first proxy in the roster
+
 // -------------------------------------------------------------
 // The Hydra Roster (Bot Rotation System)
 // -------------------------------------------------------------
@@ -128,20 +146,59 @@ function initBot() {
         if (bot) bot.quit('Login Timeout');
     }, 60000); 
 
-    // THE FIX: Removed 'let' below so it uses the global bot variable
+    const activeProxy = PROXY_ROSTER[currentProxyIndex];
+    console.error(`[SYS] Proxy #${currentProxyIndex + 1}/${PROXY_ROSTER.length} selected: ${activeProxy.host}:${activeProxy.port}`);
+
     bot = mineflayer.createBot({
         host: SERVER_IP,
         port: SERVER_PORT,
         username: BOT_ROSTER[currentBotIndex], 
         version: '1.21.1',
         viewDistance: 2,         
-        hideErrors: false         
+        hideErrors: false,       
+        
+        // --- 200 IQ AUTO-HOPPING PROXY TUNNEL ---
+        connect: (client) => {
+            console.error(`[SYS] Attempting connection through Proxy #${currentProxyIndex + 1}...`);
+            
+            SocksClient.createConnection({
+                proxy: { 
+                    host: activeProxy.host, 
+                    port: activeProxy.port, 
+                    type: 5 // SOCKS5 Protocol
+                },
+                command: 'connect',
+                destination: { 
+                    host: SERVER_IP, 
+                    port: SERVER_PORT 
+                },
+                timeout: 8000 // 8-second strict timeout for dead proxies
+            }, (err, info) => {
+                if (err) {
+                    console.error(`[!] Proxy #${currentProxyIndex + 1} FAILED (${err.message}). Hopping to next proxy...`);
+                    
+                    // Hop to the next proxy in the roster
+                    currentProxyIndex = (currentProxyIndex + 1) % PROXY_ROSTER.length;
+                    
+                    // Trigger instant reboot to try again with the new proxy
+                    if (bot) {
+                        try { bot.quit('Proxy dead, retrying next'); } catch(e) {}
+                    }
+                    return;
+                }
+                
+                console.error(`[+] Connected to Proxy #${currentProxyIndex + 1}! Shaking hands with Aternos...`);
+                client.setSocket(info.socket);
+                client.emit('connect');
+            });
+        },
+        agent: new ProxyAgent(`socks5://${activeProxy.host}:${activeProxy.port}`)
     });
 
     // Inject the pathfinding brain
     bot.loadPlugin(pathfinder);
 
-    // -------------------------------------------------------------
+// -------------------------------------------------------------
 // Natural Pathfinding Module
 // -------------------------------------------------------------
 function performRandomWander() {
